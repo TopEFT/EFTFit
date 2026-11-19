@@ -10,7 +10,7 @@
 ulimit -s unlimited
 
 # workspace naming
-WS_NAME="workspace.root"
+WS_NAME="workspace-masked.root"
 
 # files input
 COM_CARD="combinedcard.txt"
@@ -25,7 +25,7 @@ PHY_MODEL="HiggsAnalysis.CombinedLimit.InterferenceModels:interferenceModel"
 
 # run text2workspace using interference model
 
-RUN_COMMAND="time text2workspace.py $COM_CARD -P $PHY_MODEL --PO scalingData=$SCAL_DATA --PO verbose -o $WS_NAME"
+RUN_COMMAND="time text2workspace.py $COM_CARD -P $PHY_MODEL --PO scalingData=$SCAL_DATA --PO verbose --channel-masks -o $WS_NAME"
 
 #RUN_COMMAND="time text2workspace.py $COM_CARD -P $PHY_MODEL --PO scalingData=$SCAL_DATA --PO verbose --X-allow-no-background -o $WS_NAME"
 

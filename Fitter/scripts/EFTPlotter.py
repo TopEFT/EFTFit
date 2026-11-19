@@ -22,6 +22,7 @@ class EFTPlot(object):
         self.wcs = ['ctW','ctZ','ctp','cpQM','ctG','cbW','cpQ3','cptb','cpt','cQl3i','cQlMi','cQei','ctli','ctei','ctlSi','ctlTi']
         self.wcs_pairs = [('ctZ','ctW'),('ctp','cpt'),('ctlSi','ctli'),('cptb','cQl3i'),('ctG','cpQM'),('ctei','ctlTi'),('cQlMi','cQei'),('cpQ3','cbW')]
         self.wcs = ['ctW','ctZ','ctp','cpQM','ctG','cbW','cpQ3','cptb','cpt','cQl3i','cQlMi','cQei','ctli','ctei','ctlSi','ctlTi', 'cQq13', 'cQq83', 'cQq11', 'ctq1', 'cQq81', 'ctq8', 'cQt1', 'cQt8', 'cQQ1', 'ctt1'] #TOP-22-006
+        
         #self.wcs_pairs = [('ctW','ctG'),('ctZ','ctG'),('ctp','ctG'),('cpQM','ctG'),('cbW','ctG'),('cpQ3','ctG'),('cptb','ctG'),('cpt','ctG'),('cQl3i','ctG'),('cQlMi','ctG'),('cQei','ctG'),('ctli','ctG'),('ctei','ctG'),('ctlSi','ctG'),('ctlTi','ctG')]
         # Set the WC ranges (if not specified, just use some numbers that generally work for njets)
         self.wc_ranges = {
@@ -59,6 +60,8 @@ class EFTPlot(object):
                          }
         self.histosFileName = 'Histos.root'
         self.texdic = {
+        #self.texdicfrac = {
+
             #'ctW': '\it{c}_{\mathrm{tW}}/\mathrm{\Lambda^{2} [TeV^{-2}]}', 
             #'ctZ': '\it{c}_{\mathrm{tZ}}/\mathrm{\Lambda^{2} [TeV^{-2}]}', 
             #'ctp': '\it{c}_{\mathrm{t} \\varphi}/\mathrm{\Lambda^{2} [TeV^{-2}]}', 
@@ -115,12 +118,40 @@ class EFTPlot(object):
             'cQQ1': r'#it{c}^{(1)}_{QQ}/#Lambda^{2} [TeV^{-2}]',
             'cQt8': r'#it{c}^{(8)}_{Qt}/#Lambda^{2} [TeV^{-2}]',
             'cQt1': r'#it{c}^{(1)}_{Qt}/#Lambda^{2} [TeV^{-2}]',
-
-            #'cbW' : r'#it{c}_{bW}/#Lambda^{2} [TeV^{-2}]',
-            #'cpQ3': r'#it{c}^{(3)}_{#varphi Q}/#Lambda^{2} [TeV^{-2}]',
-
         }
+
         self.texdicfrac = {
+            'ctW' : r'#it{c}_{tW}',
+            'ctZ' : r'#it{c}_{tZ}',
+            'ctp' : r'#it{c}_{t#varphi}',
+            'cpQM': r'#it{c}^{(-)}_{#varphi Q}',
+            'ctG' : r'#it{c}_{tG}',
+            'cbW' : r'#it{c}_{bW}',
+            'cpQ3': r'#it{c}^{(3)}_{#varphi Q}',
+            'cptb': r'#it{c}_{#varphi tb}',
+            'cpt' : r'#it{c}_{#varphi t}',
+
+            'cQl3': r'#it{c}^{(3,l)}_{Ql}',
+            'cQlM': r'#it{c}^{(-,l)}_{Ql}',
+            'cQe' : r'#it{c}^{(l)}_{Qe}',
+            'ctl' : r'#it{c}^{(l)}_{tl}',
+            'cte' : r'#it{c}^{(l)}_{te}',
+            'ctlS': r'#it{c}^{(S,l)}_{t}',
+            'ctlT': r'#it{c}^{(T,l)}_{t}',
+
+            'cQq81': r'#it{c}^{(1,8)}_{Qq}',
+            'cQq11': r'#it{c}^{(1,1)}_{Qq}',
+            'ctq8' : r'#it{c}^{(8)}_{tq}',
+            'ctq1' : r'#it{c}^{(1)}_{tq}',
+            'cQq13': r'#it{c}^{(3,1)}_{Qq}',
+            'cQq83': r'#it{c}^{(3,8)}_{Qq}',
+
+            'ctt1': r'#it{c}^{(1)}_{tt}',
+            'cQQ1': r'#it{c}^{(1)}_{QQ}',
+            'cQt8': r'#it{c}^{(8)}_{Qt}',
+            'cQt1': r'#it{c}^{(1)}_{Qt}',
+        }
+        self.texdicfrac_unfix = {
             'ctW': '\it{c}_{\mathrm{tW}}',
             'ctZ': '\it{c}_{\mathrm{tZ}}',
             'ctp': '\it{c}_{\mathrm{t} \\varphi}',
@@ -2075,7 +2106,8 @@ class EFTPlot(object):
         if not type(basename_float_lst) is list: raise Exception("Error: Please pass a list")
         if not type(basename_freeze_lst) is list: raise Exception("Error: Please pass a list")
 
-        titles = ['\mathrm{' + title.replace(' ', '\;') + '}' for title in titles]
+        #titles = ['\mathrm{' + title.replace(' ', '\;') + '}' for title in titles]
+        #titles = [' + title.replace(' ', ';') + ' for title in titles]
 
         # Retrieve WC, Best Fit Value, Interval Lower Values, Interval Higher Values
         print('two sigma')
@@ -2236,7 +2268,7 @@ class EFTPlot(object):
                 line[2] = [val*5 for val in line[2]]
                 line[3] = [val*5 for val in line[3]]
             if line[0]=='ctp':
-                line[0] = 'ctp#divide2'
+                line[0] = 'ctp / 2'
                 line[1] = line[1]/2
                 line[2] = [val/2 for val in line[2]]
                 line[3] = [val/2 for val in line[3]]
@@ -2278,17 +2310,17 @@ class EFTPlot(object):
                 line[2] = [val*5 for val in line[2]]
                 line[3] = [val*5 for val in line[3]]
             if line[0]=='ctp':
-                line[0] = 'ctp#divide2'
+                line[0] = 'ctp#divide 2'
                 line[1] = line[1]/2
                 line[2] = [val/2 for val in line[2]]
                 line[3] = [val/2 for val in line[3]]
             if line[0]=='cpt':
-                line[0] = 'cpt#divide2'
+                line[0] = 'cpt#divide 2'
                 line[1] = line[1]/2
                 line[2] = [val/2 for val in line[2]]
                 line[3] = [val/2 for val in line[3]]
             if line[0]=='cpQM':
-                line[0] = 'cpQM#divide2'
+                line[0] = 'cpQM#divide 2'
                 line[1] = line[1]/2
                 line[2] = [val/2 for val in line[2]]
                 line[3] = [val/2 for val in line[3]]
@@ -2300,8 +2332,10 @@ class EFTPlot(object):
 
         # Set up the pad and axes
         canvas = ROOT.TCanvas('canvas','Summary Plot (SM Expectation)',500,800)
+        canvas.SetLeftMargin(0.1)
         if asimov_plotstyle_flag:
             canvas = ROOT.TCanvas('canvas','Summary Plot',500,800)
+            canvas.SetLeftMargin(0.1)
         canvas.SetGrid(1)
         h_fit = ROOT.TH2F('h_fit','Summary Plot (SM Expectation)', 1, -6, 6, 4*numWC+1, 0, 4*numWC)
         if not asimov_plotstyle_flag:
@@ -2322,16 +2356,27 @@ class EFTPlot(object):
             if 'divide' in tex:
                 scale = tex[tex.find('#divide'):]
                 tex = tex[0:tex.find('#divide')]
-                scale = scale.replace('#divide', '\\div')
+                scale = scale.replace('#divide', '\\divide')
             if 'times' in tex:
                 scale = tex[tex.find('#times'):]
                 scale = scale.replace('#times', '\\times')
                 tex = tex[0:tex.find('#times')]
+            
             tex = self.texdicfrac[tex]
+
             y_labels.append(ROOT.TLatex(h_fit.GetXaxis().GetXmin()*1.16,yval-1,tex+scale))
-            #y_labels.append(ROOT.TLatex(h_fit.GetXaxis().GetXmin()*1.125,yval-1,tex+scale))
-            y_labels[idy].SetTextAlign(22)
+            #y_labels.append(ROOT.TLatex(h_fit.GetXaxis().GetXmin()*0.2,yval-1,tex+scale))
+
+            x_label = h_fit.GetXaxis().GetXmin() + 0.5
+            
+            y_labels.append(ROOT.TLatex(x_label, yval-1, tex+scale))
+            
+            y_labels[idy].SetTextAlign(32)
             y_labels[idy].SetTextSize(0.03)
+
+
+#            y_labels[idy].SetTextAlign(18)
+#            y_labels[idy].SetTextSize(0.03)
             #if fits_float[idy][0]=='cpQM\\div2': y_labels[idy].SetTextSize(0.025)
 
         # Set the best fit points
@@ -2551,10 +2596,10 @@ class EFTPlot(object):
         graph_freeze_1sigma = graph_freeze.Clone("graph_freeze_1sigma")
         graph_float_1sigma.SetLineWidth(3)
         graph_freeze_1sigma.SetLineWidth(3)
-        legend.AddEntry(graph_float,titles[0]+"\,(2\sigma)",'l')
-        legend.AddEntry(graph_float_1sigma,titles[0]+"\,(1\sigma)",'l')
-        legend.AddEntry(graph_freeze,titles[1]+"\,(2\sigma)",'l')
-        legend.AddEntry(graph_freeze_1sigma,titles[1]+"\,(1\sigma)",'l')
+        legend.AddEntry(graph_float,titles[0]+"(2\sigma)",'l')
+        legend.AddEntry(graph_float_1sigma,titles[0]+"(1\sigma)",'l')
+        legend.AddEntry(graph_freeze,titles[1]+"(2\sigma)",'l')
+        legend.AddEntry(graph_freeze_1sigma,titles[1]+"(1\sigma)",'l')
         legend.SetTextSize(0.025)
 
         # Draw everything
@@ -2588,7 +2633,7 @@ class EFTPlot(object):
                 if 'divide' in tex:
                     scale = tex[tex.find('#divide'):]
                     tex = tex[0:tex.find('#divide')]
-                    scale = scale.replace('#divide', '\\div')
+                    scale = scale.replace('#divide', '\\divide')
                 if 'times' in tex:
                     scale = tex[tex.find('#times'):]
                     scale = scale.replace('#times', '\\times')
@@ -2600,7 +2645,7 @@ class EFTPlot(object):
                     y_labels.append(ROOT.TLatex(h_fit.GetXaxis().GetXmin()*1.16,yval-1,tex+scale))
                 #y_labels.append(ROOT.TLatex(h_fit.GetXaxis().GetXmin()*1.125,yval-1,tex+scale))
                 y_labels[idy].SetTextAlign(22)
-                y_labels[idy].SetTextSize(0.03)
+                y_labels[idy].SetTextSize(0.022)
                 #if fits_float[idy][0]=='cpQM\\div2': y_labels[idy].SetTextSize(0.025)
             for label in y_labels:
                 label.Draw('same')
@@ -2624,9 +2669,9 @@ class EFTPlot(object):
             if not final: self.CMS_extra.Draw('same')
             #if not final: self.arXiv_extra.Draw('same')
             #self.Lumi_text = ROOT.TLatex(0.9, 0.96, str(self.lumi) + " fb^{-1} (13 TeV)")
-            self.Lumi_text = ROOT.TLatex(0.9, 0.96, "200" + " fb^{-1} (13.6 TeV)")
+            self.Lumi_text = ROOT.TLatex(0.9, 0.96, "138 + 61" + " fb^{-1} (13 / 13.6 TeV)")
             self.Lumi_text.SetNDC(1)
-            self.Lumi_text.SetTextSize(0.03)
+            self.Lumi_text.SetTextSize(0.022)
             self.Lumi_text.SetTextAlign(30)
             self.Lumi_text.SetTextFont(42)
             self.Lumi_text.Draw('same')
@@ -2634,11 +2679,13 @@ class EFTPlot(object):
             if final:
                 canvas.Print('{}_final.png'.format(name),'png')
                 canvas.Print('{}_final.eps'.format(name),'eps')
+                canvas.Print('{}_final.pdf'.format(name), 'pdf')
                 os.system('sed -i "s/STIXGeneral-Italic/STIXXGeneral-Italic/g" {}_final.eps'.format(name))
                 os.system('ps2pdf -dPDFSETTINGS=/prepress -dEPSCrop {}_final.eps {}_final.pdf'.format(name, name))
             else:
                 canvas.Print('{}{}.png'.format(name, filename),'png')
                 canvas.Print('{}{}.eps'.format(name, filename),'eps')
+                canvas.Print('{}{}.pdf'.format(name, filename), 'pdf')
                 os.system('sed -i "s/STIXGeneral-Italic/STIXXGeneral-Italic/g" {}{}.eps'.format(name, filename))
                 os.system('ps2pdf -dPDFSETTINGS=/prepress -dEPSCrop {}{}.eps {}{}.pdf'.format(name, filename, name, filename))
         draw(h_fit, lines_float, lines_freeze, lines_float_1sigma, lines_freeze_1sigma, name='BestScanPlot')
@@ -2702,6 +2749,7 @@ class EFTPlot(object):
 
         # Set up the pad and axes
         canvas = ROOT.TCanvas('canvas','Best Fit Result (SM Expectation)',500,800)
+        canvas.SetLeftMargin(0.25)
         canvas.SetGrid(1)
         h_fit = ROOT.TH2F('h_fit','Best Fit Result (SM Expectation)', 1, -20, 20, 65, 0, 64)
         h_fit.Draw()
