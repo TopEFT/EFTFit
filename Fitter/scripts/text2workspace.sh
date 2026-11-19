@@ -10,7 +10,7 @@
 ulimit -s unlimited
 
 # workspace naming
-WS_NAME="workspace-masked.root"
+WS_NAME="workspace-masks.root"
 
 # files input
 COM_CARD="combinedcard.txt"
