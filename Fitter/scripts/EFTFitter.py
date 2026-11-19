@@ -839,7 +839,8 @@ class EFTFit(object):
             args.extend([
                 '-t', str(nToys),
                 #'-s', '{}:{}:1'.format(123456, 123456 + nJobs - 1),
-                '-s', '-1',
+                '-s', '{}:{}:1'.format(123000, 123000 + nJobs - 1),
+                #'-s', '-1',
                 '--toysFrequentist'
             ])
 
@@ -1697,7 +1698,7 @@ class EFTFit(object):
             os.system('condor_submit %s -batch-name %s_initial' % (target, wc))
             os.system('cd ../')
 
-    def ImpactNuisance(self, workspace='ptz-lj0pt_fullR2_anatest25v01_withAutostats_withSys.root', wcs=[], unblind=False, version=''):
+    def ImpactNuisance(self, workspace='ptz-lj0pt_fullR2_anatest25v01_withAutostats_withSys.root', wcs=[], unblind=False, version='', channel_masks=None):
         if not os.path.exists('asimov'):
             os.mkdir('asimov')
             os.system('ln -s {} asimov/'.format(workspace))
@@ -1714,6 +1715,15 @@ class EFTFit(object):
         wcs_lst = ['ctZ','ctp','cpQM','ctG','cbW','cpQ3','cptb','cpt','cQl3i','cQlMi','cQei','ctli','ctei','ctlSi','ctlTi', 'cQq13', 'cQq83', 'cQq11', 'ctq1', 'cQq81', 'ctq8', 'ctt1', 'cQQ1', 'cQt8', 'cQt1', 'ctu1', 'ctb8', 'cQb8', 'ctd8', 'cQd1', 'cQd8', 'ctd1', 'cQu1', 'ctu8', 'cQu8']
         wcs_start = ','.join(wc+'=0' for wc in wcs_lst)
         wcs_start = wcs_start + ',ctW=1'
+
+        mask_names = [
+            m if m.startswith('mask_') else 'mask_' + m
+            for m in (channel_masks or [])
+        ]
+        
+        if mask_names:
+            wcs_start += ',' + ','.join(m + '=1' for m in mask_names)
+
 
         workspace_path = os.path.join(os.getcwd(), job_dir, workspace)
         f = ROOT.TFile.Open(workspace_path)
@@ -1747,7 +1757,11 @@ class EFTFit(object):
             #for i,np in enumerate(valid_systematics):
             for i,np in enumerate(self.systematics):
                 condorFile.write('if [ $1 -eq {} ]; then\n'.format(i))
-                freeze = ','.join([w for w in wcs_lst if w != wc])# + [n for n in self.systematics if n!= np])
+                #freeze = ','.join([w for w in wcs_lst if w != wc])# + [n for n in self.systematics if n!= np])
+                freeze = ','.join(
+                    [w for w in wcs_lst if w != wc] + mask_names
+                )
+
                 #condorFile.write('  combineTool.py -M Impacts -n %s --doFits --redefineSignalPOIs %s --floatOtherPOIs 0 --saveInactivePOI 1 --robustFit 1 --setParameters ctW=0,ctZ=0,ctp=0,cpQM=0,ctG,=0,cbW=0,cpQ3=0,cptb=0,cpt=0,cQl3i=0,cQlMi=0,cQei=0,ctli=0,ctei=0,ctlSi=0,ctlTi=0,cQq13=0,cQq83=0,cQq11=0,ctq1=0,cQq81=0,ctq8=0,ctt1=0,cQQ1=0,cQt8=0,cQt1=0 --freezeParameters %s --setParameterRanges ctW=-4,4:ctZ=-5,5:cpt=-40,30:ctp=-35,65:ctli=-10,10:ctlSi=-10,10:cQl3i=-10,10:cptb=-20,20:ctG=-2,2:cpQM=-10,30:ctlTi=-2,2:ctei=-10,10:cQei=-10,10:cQlMi=-10,10:cpQ3=-15,10:cbW=-5,5:cQq13=-1,1:cQq83=-2,2:cQq11=-2,2:ctq1=-2,2:cQq81=-5,5:ctq8=-5,5:ctt1=-5,5:cQQ1=-10,10:cQt8=-20,20:cQt1=-10,10 -m 1 -d %s' % (wc, wc, freeze, workspace))
                 #condorFile.write('combine -M MultiDimFit -n _paramFit_%s_%s%s --algo impact --redefineSignalPOIs %s -P %s --floatOtherPOIs 1 --saveInactivePOI 1 --robustFit 1 --freezeParameters %s --setParameterRanges %s -m 1 -d %s --setParameters %s' % (wc, np, version, wc, np, freeze, ranges, workspace, wcs_start))
                 #condorFile.write('combine -M MultiDimFit -n _paramFit_%s%s --algo impact -P %s --floatOtherPOIs 1 --saveInactivePOI 1 --robustFit 1 --freezeParameters %s --setParameterRanges %s -m 1 -d %s --setParameters %s' % (np, version, np, freeze, ranges, workspace, wcs_start))
