@@ -1,7 +1,253 @@
 # EFTFit
 This repository holds the custom files needed to run a EFT fit topcoffea datacards.
 
-## New fancy install script
+
+## From a portable TOP26006_v2 IM package to the workspace selected by EFTFit
+
+Choose one IM view before constructing anything. Read that view's README,
+`package-provenance.json`, inventory and `combined_mapping_manifest.json`.
+Use the [TOPEFT package guide](https://github.com/TopEFT/topeft/blob/master/docs/how_to/datacard_packages.md)
+for package integrity, origin and observation. Internal certification establishes
+internal integrity; it does not establish conversion or downstream EFT response.
+Check whether the stored observation is real data or Asimov and respect the
+analysis blinding decision: the name `data_obs` alone cannot distinguish them.
+
+The combined view contains separate Run 2 and Run 3 cards. The standardized
+view renames nuisances from that combined parent; it is an alternative input,
+not another statistical population. Never add the two views or rename the
+standardized view again. In the Suppressed Tau OFF delivery the near-nominal
+Tau-variation filter is disabled; applicable nuisance variations remain.
+Make a complete, separate, recipient-writable copy of the chosen view, preserving
+all cards, ROOT files, configuration, scalings and provenance. Verify the copy
+against its inventory and origin, including ROOT identities. Keep originals
+unchanged. A historical absolute root in a manifest does not select your cwd.
+
+Follow [environment](#im-environment), [ordered combination](#im-ordered-combination),
+[conversion and reopening](#im-conversion-and-reopening), then
+[consumer selection](#im-consumer-selection). Commands below are examples for
+an authorized reader in the stated environment; this documentation supplies no
+execution or scientific-selection authority.
+
+### IM environment
+
+This path describes the traditional `py3Combine` implementation at
+[`c6e780c`](https://github.com/TopEFT/EFTFit/tree/c6e780c0c1071e0b644d9e9f477486befb5fbd03),
+including [text2workspace.sh](Fitter/scripts/text2workspace.sh) and
+[EFTFitter.py](Fitter/scripts/EFTFitter.py). A documentation worktree does not
+select the code loaded by CMSSW. In a fresh, authorized environment outside
+Topcoffea and Conda, use Bash and the following manual setup. Stop on a failed
+checkout or build; do not ignore build errors.
+
+```bash
+export SCRAM_ARCH=el9_amd64_gcc12
+cmsrel CMSSW_14_1_0_pre4
+cd CMSSW_14_1_0_pre4/src
+cmsenv
+git clone https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit.git HiggsAnalysis/CombinedLimit
+cd HiggsAnalysis/CombinedLimit
+git checkout v10.0.2
+cd "$CMSSW_BASE/src"
+git clone https://github.com/TopEFT/EFTFit.git EFTFit
+cd EFTFit
+git checkout c6e780c0c1071e0b644d9e9f477486befb5fbd03
+cd "$CMSSW_BASE/src"
+git clone https://github.com/cms-analysis/CombineHarvester.git CombineHarvester
+cd CombineHarvester
+git checkout v3.0.0-pre1
+cd "$CMSSW_BASE/src"
+scram b
+cmsenv
+```
+
+Check each command's exit status before proceeding. Record actual revisions,
+`SCRAM_ARCH`, `CMSSW_BASE`, `command -v combineCards.py`, `command -v text2workspace.py`,
+`command -v root` and `type -a time`. `time` must be available as an executable
+on PATH: the script expands a command variable whose first word is `time`.
+Verify that the tools and imported `HiggsAnalysis.CombinedLimit.InterferenceModels`
+come from this Combine installation, and that the absolute EFTFit script belongs
+to the pinned checkout. Re-enter `src` and initialize `cmsenv` in later shells.
+The historical master download and `install.sh` below do not pin this setup;
+the secondary [test README](Fitter/test/README.md) includes historical submission
+recipes. Conversion needs the built Combine/ROOT environment and IM plugin;
+fit, retrieval, plotting and batch dependencies are separate from this step.
+
+### IM ordered combination
+
+Work from the root of the verified writable copy of **one** view. The following
+Bash fragment stops before overwriting any result, including dangling symlinks.
+Keep the same cwd through conversion. Retain stdout/stderr and return codes
+separately in your existing execution record.
+
+```bash
+set -e
+set -o noclobber
+test -r ordered_card_inputs.txt
+test -r combined_mapping_manifest.json
+test -s scalings.json
+test ! -e combinedcard.txt
+test ! -L combinedcard.txt
+test ! -e workspace-masks.root
+test ! -L workspace-masks.root
+mapfile -t cards < ordered_card_inputs.txt
+test "${#cards[@]}" -gt 0
+for card in "${cards[@]}"; do
+    test -n "$card"
+    test -s "$card"
+done
+printf '%s\n' "${cards[@]}"
+combineCards.py "${cards[@]}" > combinedcard.txt
+test -s combinedcard.txt
+```
+
+Before conversion, compare the printed argv, all mapping rows and resulting
+`bin`/`process` lines, and check every `shapes` file reference and its ROOT
+objects. In [Combine v10.0.2 combineCards.py](https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/v10.0.2/scripts/combineCards.py),
+relative shapes paths acquire the card's directory prefix. Preserve the full
+copy; moving only `combinedcard.txt` can break its shapes references.
+Do not substitute a glob, explicit label, filter or sorted list.
+
+For this full pair, each list contains 258 one-category cards: 129 Run 2,
+then 129 Run 3. With no explicit labels, one-category argument N becomes
+`chN` (counting from one). Join `combined_order_index`, `era`, `physical_name`,
+`per_era_chN`, `combined_chN`, `destination_txt_name` and `destination_root_name`
+against the actual list, not just its length. Row 162 is
+`cards/Run3_ttx_multileptons-2lss_p_1tau_offZ_6j_lj0pt.txt`, Run 3 `ch33`,
+combined `ch162`; row 33 is Run 2. Swapping those rows preserves 258 channels
+while associating responses with the wrong categories. Sorting full paths
+happens to match this input, but the list owns the order. The historical
+`ttx_multileptons-*.txt` glob below does not select these Run-prefixed names.
+Never combine multiple observables for the same category: that double-counts
+its statistical information.
+
+IM looks up scaling by `(channel, process)`. Preserve each record's parameter
+order, coefficient order and bin order relative to its card's nominal template.
+Global JSON record-group order may differ from older exports without changing
+that association; this freedom does not extend to card argument order.
+A required signal without a matching record can lack external EFT response.
+Conversely, the [IM plugin](https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit/blob/v10.0.2/python/InterferenceModels.py)
+prepares parameters before skipping records whose pair was never found.
+Do not automatically remove extra records or ROOT keys, zero responses, or
+drop applicable nuisance directions. This accepted pair has 1,548 records,
+six per target: 1,544 have process columns and four `tHq_sm` records at
+ch162, ch173, ch177 and ch178 do not. Its 78 extra ROOT keys in 23 targets,
+including a ch17 `convs_sm` variation without a column (renamed in standardized),
+are retained input features, not requirements for other packages.
+
+`config/TOP_26_006.yml` distinguishes 26 scientific coefficients and 10 technical
+coefficients intended to be fixed to zero. The script reads the JSON, not this
+YAML. An attached configuration is not evidence of actual values, free/fixed
+status or ranges; check those in the produced and consumed model.
+
+### IM conversion and reopening
+
+With the same cwd, verify the absolute script and its revision, then run it
+using Bash. The pinned script takes `combinedcard.txt` and same-view
+`scalings.json`, selects
+`HiggsAnalysis.CombinedLimit.InterferenceModels:interferenceModel` with
+`--PO scalingData=scalings.json`, enables `--channel-masks` and writes
+`workspace-masks.root`. It also requests verbose output and unlimited stack.
+
+```bash
+im_script="$CMSSW_BASE/src/EFTFit/Fitter/scripts/text2workspace.sh"
+test -r "$im_script"
+test ! -e workspace-masks.root
+test ! -L workspace-masks.root
+bash "$im_script"
+test -s workspace-masks.root
+sha256sum workspace-masks.root
+```
+
+Record the actual exit code and log before judging success. Older versions of
+the script wrote `workspace.root` without channel masks; neither that filename
+nor a count of 258 proves this conversion. Open the exact new output directly
+with ROOT, independently of the historical `workspace_reader.C` and without a
+fit. For example, from the same cwd:
+
+```cpp
+// In root -l, with the built Combine libraries available:
+auto f = TFile::Open("workspace-masks.root", "READ");
+if (!f || f->IsZombie()) throw std::runtime_error("Invalid output");
+auto w = dynamic_cast<RooWorkspace*>(f->Get("w"));
+if (!w) throw std::runtime_error("Missing RooWorkspace w");
+auto mc = dynamic_cast<RooStats::ModelConfig*>(w->obj("ModelConfig"));
+if (!mc || !mc->GetPdf()) throw std::runtime_error("Missing model");
+auto pdf = dynamic_cast<RooSimultaneous*>(mc->GetPdf());
+if (!pdf) throw std::runtime_error("Inspect unexpected PDF structure");
+auto channels = pdf->indexCat().typeIterator();
+int count = 0;
+while (auto channel = channels->Next()) {
+    std::string name = channel->GetName();
+    auto mask = w->var(("mask_" + name).c_str());
+    if (!mask) throw std::runtime_error("Missing channel mask");
+    std::cout << name << " " << mask->GetName() << " "
+              << mask->getVal() << " " << mask->isConstant() << std::endl;
+    ++count;
+}
+std::cout << "Actual channels: " << count << std::endl;
+```
+
+Compare the **set of channel labels** to the mapping and check every
+`mask_chN` association and value, rather than relying on `count` alone. A newly
+available mask starts at zero: the channel still contributes to the likelihood.
+A nonzero mask excludes its channel's contribution. This structural check does
+not qualify EFT response. That needs the actual signal/functions, binning,
+nuisances, parameter values/free-or-fixed status/ranges and effective dataset.
+No fit is required merely to build and reopen a workspace.
+
+### IM consumer selection
+
+In this revision `batch1DScanEFT(workspace=...)` forwards its workspace to
+`gridScan`, which sets `wsname` and passes it as `combineTool.py -d wsname`.
+Its default `EFTWorkspace.root` and the historical example `wps.root` below do
+not select the output above. For a supplied string without `/afs/`, gridScan
+first tries `$CMSSW_BASE/src/EFTFit/Fitter/test/` plus that string; only when
+that file is absent does it use the supplied string. Even an absolute path
+is subject to this prefix attempt. For `/afs/` inputs this code does not
+initialize `wsname` in that branch: do not assume universal path handling.
+Stop and seek a separately authorized consumer correction if needed.
+
+Before any separately authorized consumer invocation, identify its actual cwd
+and supplied string, reproduce that exact resolution rule, and compare the
+resolved file's canonical path and SHA-256 to the reopened conversion output.
+For example, in the consumer's intended cwd, compare without running EFTFitter:
+
+```bash
+produced="$(realpath workspace-masks.root)"
+supplied="$produced"  # the exact future workspace argument
+case "$supplied" in *'/afs/'*) echo 'Unsupported resolution branch'; exit 1;; esac
+prefixed="$CMSSW_BASE/src/EFTFit/Fitter/test/$supplied"
+resolved="$supplied"
+if test -e "$prefixed"; then resolved="$prefixed"; fi
+test -f "$resolved"
+test "$(realpath "$resolved")" = "$produced"
+sha256sum "$produced" "$resolved"
+cmp -s "$produced" "$resolved"
+```
+
+Retain the conversion digest and require it to match both current digests;
+canonical-path equality alone does not show that bytes stayed unchanged.
+Inspect the resulting `-d` argument as well. An identically named file in `Fitter/test`
+can win; if identities do not agree, stop. Do not execute a scan to discover
+which file would be selected.
+
+For an already-authorized physical category selection, `channel_masks=['ch162']`
+(or `['mask_ch162']`) builds `mask_ch162=1` and adds it to `--freezeParameters`
+in `batch1DScanEFT`. Verify the mapped physical category, actual parameter,
+value and freezing in the effective invocation. This is distinct from the
+legacy `mask` argument and from an available zero-valued mask. This example
+explains the mechanism; it does not choose a category to exclude or establish
+a successful fit. The configured workflow on later branches has its own
+workspace-build receipt and procedure; it is not the traditional API here.
+
+Keep view/provenance identities, ordered argv, cwd, revisions, logs and separate
+exit codes, resulting card, produced/reopened ROOT and actual consumer input
+identity in your existing record. Before resumption reconcile the last identified
+effect. Redirection may have left an empty card; a stale ROOT can have the same
+channel count as the new one. Reuse completed phases with unchanged inputs.
+An uncertain outcome does not authorize overwrite, deletion or switching to
+another directory to bypass a collision.
+
+## Historical installation alternatives
 To quickly install this repo, simply run:<br>
 `wget -O - https://raw.githubusercontent.com/TopEFT/EFTFit/master/install.sh | sh`<br>
 NOTE: This will install the TopEFT custom CombineHarvester fork. If you need to use `-s -1` as implemented in combine, you'll need to install the main CombineHarvester repo.
@@ -41,7 +287,7 @@ scramv1 b clean; scramv1 b
 ```
 
 #### Get the CombineHarvester repository
-This package is designed to be used with the CombineHarvester fork. This might cause errors when compiling, but you can safely ignore them.
+This historical recipe refers to the CombineHarvester fork. For the pinned IM environment above use the stated version and stop on build errors.
 
 ```
 git clone git@github.com:cms-analysis/CombineHarvester.git
@@ -51,7 +297,9 @@ scramv1 b clean; scramv1 b
 ```
 
 
-### Fitting
+### Historical fitting recipes
+
+The examples below retain earlier TOP-22-006/AAC usage. For portable IM inputs, use the ordered path above; the glob and workspace aliases here do not identify that output.
 
 Now we can actually run combine to perform the fits.
 
