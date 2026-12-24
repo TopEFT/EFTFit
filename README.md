@@ -4,13 +4,51 @@ This repository holds the custom files needed to run a EFT fit topcoffea datacar
 
 ## From a portable TOP26006_v2 IM package to the workspace selected by EFTFit
 
-Choose one IM view before constructing anything. Read that view's README,
-`package-provenance.json`, inventory and `combined_mapping_manifest.json`.
-Use the [TOPEFT package guide](https://github.com/TopEFT/topeft/blob/master/docs/how_to/datacard_packages.md)
-for package integrity, origin and observation. Internal certification establishes
-internal integrity; it does not establish conversion or downstream EFT response.
-Check whether the stored observation is real data or Asimov and respect the
-analysis blinding decision: the name `data_obs` alone cannot distinguish them.
+Before using a portable IM package, choose one view and establish which
+observation its cards carry. Read that view's README, `package-provenance.json`,
+inventory and `combined_mapping_manifest.json`. Check the inventory, ROOT
+identities and origin. An `internal_only` certification checks consistency
+within the delivered package. A `source_comparison` checks against the relevant
+sources, including the parent for a nuisance rename. Conversion and downstream
+EFT response need separate evidence.
+
+Use the mapping to identify each active physical target by era and category.
+Trace that target through `package-provenance.json` to the producer. In the
+combined view, follow the recorded source for the target. In the standardized
+view, follow the recorded combined parent first. Match the target to the direct
+record and its `options`, or to the matrix row and its `producer_args` and
+corresponding successful receipt. Check that the recorded invocation and
+outputs belong to that row and target. Parent history can cover targets
+excluded from the delivered view. Use the active targets in the chosen view
+to decide which records matter. If the delivery lacks the needed record or
+receipt, ask for the evidence before consumption.
+
+In the Suppressed Tau OFF delivery, the standardized view embeds its
+combined parent under its package source's `provenance` field. If you also
+received the original combined provenance file, compare its original bytes
+to the recorded parent SHA-256. The embedded object preserves the history
+but its serialization can differ. For a matrix source in the combined view
+or that parent, match the source's `row_id` to its `manifest.rows` entry.
+Match the mapping's era and physical name to the row's era, physical channel
+and distribution. Check the matching row and attempt in `receipt`, including
+its exit status, invocation and primary outputs.
+
+Card production determines what `data_obs` contains. The SM Asimov default
+uses expected SM counts without statistical fluctuations. An injected Asimov
+observation uses the Wilson coefficient point specified by `--wc-vals`.
+Injection changes `data_obs` while preserving the MC predictions and `_sm`
+templates. Real-data production requires explicitly authorized `--unblind`
+and a data process in every selected channel. Require the producer record to
+establish which case applies. A README that omits the choice gives no evidence
+of the default.
+
+For example, one parent can carry SM Asimov and another an injected Asimov
+point. Both can contain the key `data_obs` and pass package integrity checks.
+Combining them would carry both observations into the model, so integrity
+alone cannot establish a common observation choice. This example assigns no
+observation to either delivered view. If origin, data authorization, uniformity
+across active targets or compatibility with the intended fit is uncertain,
+stop before consumption and consult the analysis and fit owners.
 
 The combined view contains separate Run 2 and Run 3 cards. The standardized
 view renames nuisances from that combined parent; it is an alternative input,
@@ -140,32 +178,64 @@ status or ranges; check those in the produced and consumed model.
 
 ### IM conversion and reopening
 
-With the same cwd, verify the absolute script and its revision, then run it
-using Bash. The pinned script takes `combinedcard.txt` and same-view
-`scalings.json`, selects
+Call the conversion directory A. In the same cwd used for combination, verify
+the absolute script and its revision. The pinned script takes
+`combinedcard.txt` and same-view `scalings.json`, selects
 `HiggsAnalysis.CombinedLimit.InterferenceModels:interferenceModel` with
 `--PO scalingData=scalings.json`, enables `--channel-masks` and writes
 `workspace-masks.root`. It also requests verbose output and unlimited stack.
 
+Run the fragment in Bash and retain the script log and actual exit status in
+the existing execution record. Stop if any check fails. Once the script
+succeeds, capture the new file's canonical absolute path and SHA-256 before
+leaving A.
+
 ```bash
-im_script="$CMSSW_BASE/src/EFTFit/Fitter/scripts/text2workspace.sh"
-test -r "$im_script"
-test ! -e workspace-masks.root
-test ! -L workspace-masks.root
-bash "$im_script"
-test -s workspace-masks.root
-sha256sum workspace-masks.root
+(
+    stop() { printf '%s\n' "$1" >&2; exit 1; }
+    conversion_cwd="$(pwd -P)" || stop 'Cannot resolve conversion directory'
+    [[ ${CMSSW_BASE+x} ]] || stop 'Conversion CMSSW_BASE is required'
+    im_script="$CMSSW_BASE/src/EFTFit/Fitter/scripts/text2workspace.sh"
+    test -r "$im_script" || stop 'Cannot read the verified conversion script'
+    test ! -e workspace-masks.root && test ! -L workspace-masks.root ||
+        stop 'Conversion output already exists'
+    if bash "$im_script"; then
+        conversion_status=0
+    else
+        conversion_status=$?
+    fi
+    printf 'Conversion exit status: %s\n' "$conversion_status" ||
+        stop 'Cannot record conversion status'
+    test "$conversion_status" -eq 0 || stop 'Conversion failed'
+    test -f workspace-masks.root && test -r workspace-masks.root &&
+        test -s workspace-masks.root && test ! -L workspace-masks.root ||
+        stop 'New workspace is missing, unreadable, empty or a symlink'
+    produced="$(realpath -e -- workspace-masks.root)" ||
+        stop 'Cannot resolve the produced workspace'
+    digest_line="$(sha256sum < "$produced")" || stop 'Cannot hash the produced workspace'
+    produced_digest="${digest_line%% *}"
+    [[ "$produced_digest" =~ ^[0-9a-f]{64}$ ]] || stop 'Invalid conversion digest'
+    printf 'Conversion cwd: %s\nProduced path: %s\nProduced SHA-256: %s\n' \
+        "$conversion_cwd" "$produced" "$produced_digest" ||
+        stop 'Cannot record workspace identity'
+)
 ```
 
-Record the actual exit code and log before judging success. Older versions of
-the script wrote `workspace.root` without channel masks; neither that filename
-nor a count of 258 proves this conversion. Open the exact new output directly
-with ROOT, independently of the historical `workspace_reader.C` and without a
-fit. For example, from the same cwd:
+Copy the printed path and digest into the existing record with the cwd, view,
+inputs, log and conversion outcome. If the outcome is uncertain, reconcile the
+existing output and record before resuming. A return code and an output name
+alone are insufficient. Older scripts wrote `workspace.root` without channel
+masks, and a file with 258 channels can still be from the wrong conversion.
+
+Reopen the recorded file directly with ROOT, independently of the historical
+`workspace_reader.C` and without a fit. In the example, replace the pathname
+with the recorded absolute path from A, and associate the reopening result
+with the same path and digest. Check the digest against the record if reopening
+later.
 
 ```cpp
 // In root -l, with the built Combine libraries available:
-auto f = TFile::Open("workspace-masks.root", "READ");
+auto f = TFile::Open("/absolute/path/from/conversion-A/workspace-masks.root", "READ");
 if (!f || f->IsZombie()) throw std::runtime_error("Invalid output");
 auto w = dynamic_cast<RooWorkspace*>(f->Get("w"));
 if (!w) throw std::runtime_error("Missing RooWorkspace w");
@@ -196,39 +266,86 @@ No fit is required merely to build and reopen a workspace.
 
 ### IM consumer selection
 
-In this revision `batch1DScanEFT(workspace=...)` forwards its workspace to
-`gridScan`, which sets `wsname` and passes it as `combineTool.py -d wsname`.
-Its default `EFTWorkspace.root` and the historical example `wps.root` below do
-not select the output above. For a supplied string without `/afs/`, gridScan
-first tries `$CMSSW_BASE/src/EFTFit/Fitter/test/` plus that string; only when
-that file is absent does it use the supplied string. Even an absolute path
-is subject to this prefix attempt. For `/afs/` inputs this code does not
-initialize `wsname` in that branch: do not assume universal path handling.
-Stop and seek a separately authorized consumer correction if needed.
+In this revision `batch1DScanEFT(workspace=...)` forwards the workspace string
+to `gridScan`, which uses `wsname` as the value of `combineTool.py -d`. The
+default `EFTWorkspace.root` and historical example `wps.root` are separate
+inputs. Check the exact string you plan to pass.
 
-Before any separately authorized consumer invocation, identify its actual cwd
-and supplied string, reproduce that exact resolution rule, and compare the
-resolved file's canonical path and SHA-256 to the reopened conversion output.
-For example, in the consumer's intended cwd, compare without running EFTFitter:
+From the intended consumer cwd B, use its `CMSSW_BASE`. If the supplied string
+contains `/afs/`, this revision leaves `wsname` uninitialized and the check
+must stop. Otherwise it first tries the literal concatenation of
+`CMSSW_BASE`, `/src/EFTFit/Fitter/test/` and the supplied string, even for an
+absolute string. If that path exists, it wins. Only if it is absent does the
+consumer try the supplied string, relative to B when applicable. Preserve
+the string through selection. Resolve the canonical path only after that step.
+
+Retrieve the produced path and historical digest from the same verified
+conversion and reopening record, including after an interruption. At the
+first two prompts paste the values alone, as data, without shell quoting.
+Keep the log as a record and enter only those recorded values. Stop if either
+is missing, malformed or belongs to another attempt. At the third prompt
+paste the exact intended `workspace` value. To select the original
+explicitly, enter the recorded absolute path again. To evaluate a different
+argument, enter that literal string while keeping the first two values fixed.
 
 ```bash
-produced="$(realpath workspace-masks.root)"
-supplied="$produced"  # the exact future workspace argument
-case "$supplied" in *'/afs/'*) echo 'Unsupported resolution branch'; exit 1;; esac
-prefixed="$CMSSW_BASE/src/EFTFit/Fitter/test/$supplied"
-resolved="$supplied"
-if test -e "$prefixed"; then resolved="$prefixed"; fi
-test -f "$resolved"
-test "$(realpath "$resolved")" = "$produced"
-sha256sum "$produced" "$resolved"
-cmp -s "$produced" "$resolved"
+(
+    stop() { printf '%s\n' "$1" >&2; exit 1; }
+    IFS= read -r -p 'Produced path from conversion A: ' produced ||
+        stop 'Missing produced path'
+    IFS= read -r -p 'SHA-256 from conversion A: ' produced_digest ||
+        stop 'Missing conversion digest'
+    IFS= read -r -p 'Exact workspace argument for the consumer: ' supplied ||
+        stop 'Missing workspace argument'
+    [[ "$produced" = /* && "$produced" = */workspace-masks.root ]] ||
+        stop 'Expected the recorded absolute workspace-masks.root path'
+    [[ "$produced_digest" =~ ^[0-9a-f]{64}$ ]] || stop 'Invalid conversion digest'
+    [[ -n "$supplied" && ${CMSSW_BASE+x} ]] ||
+        stop 'Workspace argument and consumer CMSSW_BASE are required'
+    case "$supplied" in
+        *'/afs/'*) stop 'Unsupported workspace argument containing /afs/' ;;
+    esac
+
+    prefixed="$CMSSW_BASE/src/EFTFit/Fitter/test/$supplied"
+    selected="$supplied"
+    if test -e "$prefixed"; then selected="$prefixed"; fi
+    test -f "$produced" && test -r "$produced" ||
+        stop 'Recorded original is missing or unreadable'
+    test -f "$selected" && test -r "$selected" ||
+        stop 'Selected workspace is missing or unreadable'
+    original_now="$(realpath -e -- "$produced")" ||
+        stop 'Cannot resolve the recorded original'
+    selected_canonical="$(realpath -e -- "$selected")" ||
+        stop 'Cannot resolve the selected workspace'
+    [[ "$original_now" == "$produced" && "$selected_canonical" == "$produced" ]] ||
+        stop 'Selected or original path disagrees with conversion A'
+
+    original_line="$(sha256sum < "$produced")" || stop 'Cannot hash the original'
+    selected_line="$(sha256sum < "$selected")" || stop 'Cannot hash the selected file'
+    original_digest="${original_line%% *}"
+    selected_digest="${selected_line%% *}"
+    [[ "$original_digest" =~ ^[0-9a-f]{64}$ &&
+       "$selected_digest" =~ ^[0-9a-f]{64}$ ]] || stop 'Invalid current digest'
+    [[ "$original_digest" == "$produced_digest" &&
+       "$selected_digest" == "$produced_digest" ]] ||
+        stop 'Current bytes disagree with conversion A'
+    printf 'Predicted -d value: %s\n' "$selected" || stop 'Cannot report prediction'
+)
 ```
 
-Retain the conversion digest and require it to match both current digests;
-canonical-path equality alone does not show that bytes stayed unchanged.
-Inspect the resulting `-d` argument as well. An identically named file in `Fitter/test`
-can win; if identities do not agree, stop. Do not execute a scan to discover
-which file would be selected.
+For example, with A equal to B and no prefixed match, `workspace-masks.root`
+selects the recorded file if its bytes still match. After moving to B, the
+same relative argument can select an unrelated file there. Stop on that path
+mismatch even if the file is a byte-identical copy. Passing A's verified
+absolute path can still succeed with or without a namesake in B, provided
+the prefix does not intercept it and A's bytes still match. If a prefixed
+path wins and resolves to the wrong file, stop at the mismatch.
+
+This check predicts the `-d` value under the inspected cwd, environment and
+filesystem state. If effective argv is available for an authorized use,
+compare its `-d` value and the selected file identity to the prediction under
+the actual consumer conditions. Without effective argv the selection is a
+prediction. Use the static check without launching a scan.
 
 For an already-authorized physical category selection, `channel_masks=['ch162']`
 (or `['mask_ch162']`) builds `mask_ch162=1` and adds it to `--freezeParameters`
